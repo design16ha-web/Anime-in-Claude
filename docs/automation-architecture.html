@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>アニメ制作自動化の構成図</title>
+<meta name="claude:search" content="Claude Codeを監督役にしたアニメ制作の自動化パイプライン構成図。台本・画像・音声・背景の4本の路線がレンダリング工程で合流し、編集・仕上げへ進む様子を地下鉄路線図風に示す。ChatGPT、Codex、VOICEVOX、Remotion、Blender、Unity、Unreal Engine、DaVinci Resolveの役割分担と、人が判断するチェックポイントを一覧できる。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mute:light-dark(#5b6270,#9aa3b2);--rule:light-dark(#e3e6eb,#262c36);--soft:light-dark(#f4f6f9,#161b23);--red:#e6261f;--blue:#0a5cff;--amber:#ffb400;--green:#00a05a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Figtree","Noto Sans JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin-inline:auto}
+h1{font:900 clamp(30px,4.4vw,50px)/1.12 "Noto Sans JP","Figtree",sans-serif;margin:0 0 14px;letter-spacing:-.01em}
+h2{font:800 clamp(22px,2.6vw,30px)/1.25 "Noto Sans JP","Figtree",sans-serif;margin:0 0 18px}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:17px;color:var(--mute)}
+.lead b{color:var(--ink)}
+.scroll{overflow-x:auto}
+figure{margin:24px 0 0}
+figure svg{display:block;width:100%;min-width:920px;height:auto}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px;max-width:80ch}
+.key{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:14px;margin-top:14px;align-items:center}
+.key span{display:inline-flex;align-items:center;gap:8px}
+.sw{width:26px;height:8px;border-radius:4px;display:inline-block}
+.dot{width:16px;height:16px;border-radius:50%;display:inline-block;border:3px solid var(--ink);background:var(--bg)}
+.dot.h{background:var(--ink)}
+/* svg */
+.ln{fill:none;stroke-width:10;stroke-linecap:round;stroke-linejoin:round}
+.r{stroke:var(--red)}.b{stroke:var(--blue)}.a{stroke:var(--amber)}.k{stroke:var(--ink)}.g{stroke:var(--green)}
+.st{fill:var(--bg);stroke-width:4}
+.hu{fill:var(--ink);stroke:var(--ink);stroke-width:4}
+.hut{fill:var(--bg);font:900 13px "Noto Sans JP",sans-serif}
+.t1{fill:var(--ink);font:700 13px "Noto Sans JP","Figtree",sans-serif}
+.t2{fill:var(--mute);font:400 11.5px "Noto Sans JP","Figtree",sans-serif}
+.lane{font:900 15px "Noto Sans JP",sans-serif}
+.fr{fill:var(--red)}.fb{fill:var(--blue)}.fa{fill:#d99700}.fk{fill:var(--ink)}.fg{fill:var(--green)}
+.eng{fill:var(--soft);stroke:var(--ink);stroke-width:4}
+.loop{fill:none;stroke:var(--mute);stroke-width:2.5;stroke-dasharray:7 6}
+.arw{fill:var(--mute)}
+/* tables */
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:800;font-size:13px;color:var(--mute)}
+td:first-child{font-weight:700;white-space:nowrap}
+.lv{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.auto{background:var(--green);color:#fff}
+.semi{background:var(--amber);color:#111}
+.man{background:var(--ink);color:var(--bg)}
+.alt{background:var(--soft)}
+/* usage bars */
+.bars{display:grid;gap:14px;max-width:820px}
+.bar{display:grid;grid-template-columns:9em minmax(0,1fr) 3em;gap:12px;align-items:center}
+.bar i{display:block;height:22px;border-radius:11px}
+.bar b{text-align:right;font-family:Figtree,sans-serif}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 40px}
+ul{margin:0;padding-left:1.2em}
+li{margin-bottom:8px}
+.foot{font-size:13px;color:var(--mute)}
+.foot a{color:inherit}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute);font-weight:400}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band">
+<div class="wrap">
+<h1>制作工程のほとんどは自動化できる。<br>人が判断するのは4か所だけ</h1>
+<p class="lead">DaVinci Resolve Studioを使うので、編集の組み立てまで自動にできます。<b>Claude Codeを監督役</b>にして、台本・画像・音声・背景の4本の流れを1つのカット表（shots.yaml）から動かします。ChatGPTはキャラの基準立ち絵だけに使い、利用枠を節約します。<b>直したいときはカット表を書き換えて再実行</b>すれば、以降の工程はすべて自動で作り直されます。</p>
+
+<div class="scroll">
+<figure>
+<svg viewBox="0 0 1320 500" role="img" aria-label="台本・画像・音声・背景の4路線がレンダリング工程で合流し、プレビュー確認、組み立て、DaVinci Resolveを経て完成に至る自動化パイプライン。人の判断は4か所。">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arw"/></marker>
+</defs>
+
+<!-- return loop -->
+<path class="loop" d="M960 250 V40 H410 V84" marker-end="url(#ah)"/>
+<text class="t2" x="685" y="30" text-anchor="middle">修正は shots.yaml を書き換えて再実行 → 以降はすべて自動で作り直し</text>
+
+<!-- lane labels -->
+<text class="lane fr" x="16" y="105">台本</text>
+<text class="lane fb" x="16" y="215">画像</text>
+<text class="lane fa" x="16" y="325">音声</text>
+<text class="lane fk" x="16" y="435">背景</text>
+
+<!-- lines -->
+<path class="ln r" d="M96 100 H790"/>
+<path class="ln b" d="M96 210 H790"/>
+<path class="ln k" d="M402 100 V406 L426 430 H790"/>
+<path class="ln a" d="M418 100 V296 L442 320 H790"/>
+<path class="ln g" d="M900 265 H1290"/>
+
+<!-- engine interchange -->
+<rect class="eng" x="790" y="70" width="110" height="390" rx="26"/>
+<text class="t1" x="845" y="150" text-anchor="middle">レンダリング</text>
+<text class="t1" x="845" y="200" text-anchor="middle">Remotion</text>
+<text class="t1" x="845" y="236" text-anchor="middle">Blender</text>
+<text class="t1" x="845" y="272" text-anchor="middle">Unity</text>
+<text class="t1" x="845" y="308" text-anchor="middle">Unreal</text>
+<text class="t2" x="845" y="370" text-anchor="middle">MCP・CLI</text>
+<text class="t2" x="845" y="386" text-anchor="middle">で自動実行</text>
+
+<!-- red stations (labels above) -->
+<circle class="hu" cx="150" cy="100" r="13"/><text class="hut" x="150" y="105" text-anchor="middle">人</text>
+<text class="t1" x="150" y="66" text-anchor="middle">企画メモ</text><text class="t2" x="150" y="82" text-anchor="middle">数行で書く</text>
+<circle class="st r" cx="280" cy="100" r="9"/>
+<text class="t1" x="280" y="66" text-anchor="middle">脚本.md</text><text class="t2" x="280" y="82" text-anchor="middle">Claude Codeが執筆</text>
+<circle class="st r" cx="410" cy="100" r="11"/>
+<text class="t1" x="430" y="66">shots.yaml</text><text class="t2" x="430" y="82">カット表＝全工程の元</text>
+<circle class="st r" cx="680" cy="100" r="9"/>
+<text class="t1" x="680" y="66" text-anchor="middle">ビルド指示</text><text class="t2" x="680" y="82" text-anchor="middle">エンジン用スクリプト生成</text>
+
+<!-- blue stations (labels below) -->
+<circle class="hu" cx="150" cy="210" r="13"/><text class="hut" x="150" y="215" text-anchor="middle">人</text>
+<text class="t1" x="150" y="244" text-anchor="middle">キャラ設定</text><text class="t2" x="150" y="260" text-anchor="middle">見た目・性格を決める</text>
+<circle class="st b" cx="280" cy="210" r="9"/>
+<text class="t1" x="280" y="244" text-anchor="middle">ChatGPT</text><text class="t2" x="280" y="260" text-anchor="middle">基準立ち絵 1キャラ1枚</text>
+<circle class="st b" cx="540" cy="210" r="9"/>
+<text class="t1" x="540" y="244" text-anchor="middle">Codex</text><text class="t2" x="540" y="260" text-anchor="middle">表情シートを codex exec</text>
+<circle class="st b" cx="680" cy="210" r="9"/>
+<text class="t1" x="680" y="244" text-anchor="middle">パーツ処理</text><text class="t2" x="680" y="260" text-anchor="middle">背景除去・位置合わせ</text>
+
+<!-- amber stations -->
+<circle class="st a" cx="540" cy="320" r="9"/>
+<text class="t1" x="540" y="354" text-anchor="middle">VOICEVOX</text><text class="t2" x="540" y="370" text-anchor="middle">MCP・APIで一括合成</text>
+<circle class="st a" cx="680" cy="320" r="9"/>
+<text class="t1" x="680" y="354" text-anchor="middle">口パクデータ</text><text class="t2" x="680" y="370" text-anchor="middle">母音タイミング→キー</text>
+
+<!-- ink stations -->
+<circle class="st k" cx="540" cy="430" r="9"/>
+<text class="t1" x="540" y="464" text-anchor="middle">無料3Dアセット</text><text class="t2" x="540" y="480" text-anchor="middle">Asset Store・Fab</text>
+<circle class="st k" cx="680" cy="430" r="9"/>
+<text class="t1" x="680" y="464" text-anchor="middle">背景シーン</text><text class="t2" x="680" y="480" text-anchor="middle">エンジン内に自動配置</text>
+
+<!-- green stations -->
+<circle class="hu" cx="960" cy="265" r="13"/><text class="hut" x="960" y="270" text-anchor="middle">人</text>
+<text class="t1" x="960" y="300" text-anchor="middle">プレビュー確認</text><text class="t2" x="960" y="316" text-anchor="middle">低解像度で通して見る</text>
+<circle class="st g" cx="1070" cy="265" r="9"/>
+<text class="t1" x="1070" y="226" text-anchor="middle">組み立て</text><text class="t2" x="1070" y="242" text-anchor="middle">FFmpeg・FCPXML・SRT</text>
+<circle class="st g" cx="1180" cy="265" r="9"/>
+<text class="t1" x="1180" y="300" text-anchor="middle">DaVinci Resolve</text><text class="t2" x="1180" y="316" text-anchor="middle">Studio：APIで自動構築</text>
+<circle class="hu" cx="1280" cy="265" r="13"/><text class="hut" x="1280" y="270" text-anchor="middle">人</text>
+<text class="t1" x="1300" y="226" text-anchor="end">完成</text><text class="t2" x="1300" y="242" text-anchor="end">人：色・BGMを仕上げ</text>
+</svg>
+<figcaption>4本の路線（台本・画像・音声・背景）が「レンダリング」駅で合流し、緑の映像路線になって完成へ向かいます。黒丸の「人」が人の判断ポイント、白丸はClaude Codeなどが自動で処理する工程です。点線は修正時の戻り道です。</figcaption>
+</figure>
+</div>
+
+<div class="key">
+<span><i class="sw" style="background:var(--red)"></i>台本・制御</span>
+<span><i class="sw" style="background:var(--blue)"></i>画像（立ち絵）</span>
+<span><i class="sw" style="background:var(--amber)"></i>音声・口パク</span>
+<span><i class="sw" style="background:var(--ink)"></i>背景</span>
+<span><i class="sw" style="background:var(--green)"></i>映像</span>
+<span><i class="dot"></i>自動</span>
+<span><i class="dot h"></i>人が判断</span>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>工程ごとの自動化の度合い</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>工程</th><th>担当ツール</th><th>つなぎ方</th><th>自動化</th></tr></thead>
+<tbody id="steps"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>エンジンごとの組み立てと書き出し</h2>
+<p>どのエンジンも同じ shots.yaml を読み、Claude Codeが書いた組み立てスクリプトでカットを作ってから一括で書き出します。</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>エンジン</th><th>Claudeとの接続</th><th>組み立て</th><th>書き出し</th><th>向いている作品</th></tr></thead>
+<tbody id="engines"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>ChatGPTを使うのは1工程だけ</h2>
+<p>上の工程表の14工程を、主な担当別に数えた結果です。利用枠の大きいClaude Codeに作業を集め、ChatGPTの出番は基準立ち絵の1工程に絞っています。</p>
+<div class="bars" id="bars"></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>自動化しにくい点と対策</h2>
+<div class="cols">
+<ul>
+<li><b>AI差分のズレ。</b>生成のたびに顔の位置や形が少し変わります。Pythonの位置合わせスクリプトで吸収しますが、最終的な見た目の確認は人が行います。</li>
+<li><b>Claude CodeからCodexで画像を作る方法は未検証。</b><code>codex exec</code> で画像生成が動くかを最初に試します。動かない場合は、Codexを手動で1回実行してファイルを置く運用にします。</li>
+<li><b>Unrealの公式MCPは実験段階です</b>（UE 5.8〜）。組み立ては安定しているPython APIとMovie Render Queueのコマンド実行を主にします。</li>
+</ul>
+<ul>
+<li><b>Resolve Studioは起動しておく必要があります。</b>Python APIは起動中のResolveに接続して動きます。Claudeがタイムライン構築からレンダー予約まで行い、人は色とBGMの最終調整だけをします。</li>
+<li><b>Unity公式MCPにはサブスクリプション条件があります。</b>無料で使うならコミュニティ版のunity-mcpを使います。</li>
+<li><b>公開前の確認。</b>AI生成の立ち絵を使うことを明記します。既存作品や特定の作家の画風は指定しません。</li>
+</ul>
+</div>
+</div>
+</section>
+
+<footer class="band alt">
+<div class="wrap foot">
+<p>2026年12月時点の調査に基づく構成案です。各ツールの対応バージョン、料金、規約は導入前に公式ページで確認してください。参考：<a href="https://claude.com/changelog/creative-tool-connectors">Claude クリエイティブ系コネクタ</a>／<a href="https://unity.com/ja/blog/unity-plugin-for-claude-code">Unity 公式 Claude Code プラグイン</a>／<a href="https://dev.epicgames.com/documentation/unreal-engine/unreal-mcp-in-unreal-editor?lang=ja">Unreal MCP</a>／<a href="https://www.remotion.dev/docs/ai/skills">Remotion Agent Skills</a>／<a href="https://openai.com/ja-JP/index/codex-for-almost-everything/">Codex の画像生成</a></p>
+</div>
+</footer>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const L={a:['auto','全自動'],s:['semi','半自動'],m:['man','人']};
+const steps=[
+['企画','人','数行のメモを書く','m','人'],
+['脚本・カット表','Claude Code','脚本.md と shots.yaml を生成','a','Claude Code'],
+['キャラの基準立ち絵','ChatGPT（アプリ）','会話で作り込み、人が承認','s','ChatGPT'],
+['表情・口パク差分','Codex CLI','表情シートを生成（codex exec、要検証）','a','Codex'],
+['パーツ処理','Claude Code＋Python','背景除去（rembg）・位置合わせ・切り出し（OpenCV）','a','Claude Code'],
+['音声','VOICEVOX','MCPまたはHTTP APIで一括合成','a','VOICEVOX'],
+['口パク','Claude Code','VOICEVOXの母音タイミングをキーに変換','a','Claude Code'],
+['背景','Unity／Unreal／Blender','無料アセットをスクリプトで配置','a','ゲームエンジン'],
+['演出・カメラ','各エンジン','Timeline／Sequencer／bpy／Remotionを自動生成','a','ゲームエンジン'],
+['レンダリング','各エンジン','Unity Recorder／Movie Render Queue／CLIで書き出し','a','ゲームエンジン'],
+['プレビュー確認','人','低解像度で通して見て、直すならshots.yamlへ','m','人'],
+['組み立て','FFmpeg＋Claude Code','映像を結合し、FCPXMLとSRTを生成','a','Claude Code'],
+['タイムライン構築','DaVinci Resolve Studio','Python API／resolve-mcpで素材・字幕・BGMを配置','a','Resolve'],
+['完成判断','人','色・BGM・全体の確認','m','人']
+];
+document.getElementById('steps').innerHTML=steps.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td><span class="lv ${L[r[3]][0]}">${L[r[3]][1]}</span></td></tr>`).join('');
+const engines=[
+['Remotion','公式スキル・プラグイン','Reactコードでカット生成','CLIで一括レンダー','会話劇、量産シリーズ'],
+['Blender','Anthropic公式コネクタ／blender-mcp','bpyで配置・カメラ・キー','コマンドラインでレンダー','2.5D、3Dキャラ'],
+['Unity','Unity公式プラグイン／unity-mcp','C#でTimeline・Cinemachineを生成','Unity Recorder','2.5D、ゲーム化'],
+['Unreal','Unreal MCP（実験的）＋Python','PythonでSequencerを生成','Movie Render Queue（コマンド実行）','映画的な背景・光']
+];
+document.getElementById('engines').innerHTML=engines.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+const col={'Claude Code':'var(--red)','ゲームエンジン':'var(--ink)','人':'var(--mute)','VOICEVOX':'var(--amber)','Codex':'var(--blue)','ChatGPT':'var(--blue)','Resolve':'var(--green)'};
+const cnt={};steps.forEach(r=>cnt[r[4]]=(cnt[r[4]]||0)+1);
+const use=Object.entries(cnt).sort((x,y)=>y[1]-x[1]);
+const max=use[0][1];
+document.getElementById('bars').innerHTML=use.map(u=>`<div class="bar"><span>${esc(u[0])}</span><i style="width:${u[1]/max*100}%;background:${col[u[0]]}"></i><b>${u[1]}</b></div>`).join('');
+}
+</script>
+</body>
+</html>
