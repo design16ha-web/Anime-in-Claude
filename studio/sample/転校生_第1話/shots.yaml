@@ -1,0 +1,37 @@
+# 台本・カット・素材の台帳。画面もAIも、このファイルだけを見て動きます。
+# duration は秒。image は作品フォルダからの場所。
+
+beats:
+  - id: 起
+    text: ハナは転校初日、桜の校門に遅刻しそうになって駆け込む。
+  - id: 承
+    text: 教室で先生がハナを紹介。ソウタが興味を持つ。
+
+cuts:
+  - id: C01
+    beat: 起
+    what: 桜の校門・朝（引き）
+    camera: 固定 → 右へゆっくりパン
+    duration: 6.0
+    lines: []
+    image: cuts/C01/v1.svg
+
+  - id: C02
+    beat: 起
+    what: ハナが走ってくる
+    camera: ミドル。手前に走り抜ける
+    duration: 4.5
+    lines:
+      - who: ハナ
+        text: 遅刻、遅刻ー！
+    image: cuts/C02/v1.svg
+    note: 走りに土ぼこりを足す
+
+  - id: C03
+    beat: 承
+    what: 教室・ソウタ
+    camera: バストアップ。少し見上げる
+    duration: 5.0
+    lines:
+      - who: ソウタ
+        text: ……転校生？

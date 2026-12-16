@@ -1,0 +1,29 @@
+# 作品の設定。工程（stages）の status は done（完了）/ now（作業中）/ todo（まだ）。
+title: 転校生がやってくる（第1話）
+kind: アニメ動画
+style: 2.5D
+engine: unity
+fps: 24
+resolution: 1920x1080
+
+stages:
+  - name: 参考・世界観
+    status: done
+    gate: スタイルガイド
+  - name: 台本・声
+    status: done
+    gate: 台本
+  - name: カット割り
+    status: now
+    gate: ラフの確認
+    next: C03に元画像を入れる
+    done_when: 全カットに元画像が入る
+  - name: 素材
+    status: todo
+    gate: 素材の一括確認
+  - name: 組み立て・音
+    status: todo
+    gate: 通し確認 → Resolveへ渡す
+  - name: 仕上げ・公開
+    status: todo
+    gate: 公開
