@@ -6,6 +6,7 @@
   python studio/launcher.py stop     サーバーを止める
   python studio/launcher.py update   止める → 最新版を取得 → 必要な部品を入れ直す → 開く
   python studio/launcher.py status   動いているかを表示
+  python studio/launcher.py shortcuts  デスクトップにアイコンつきのショートカットを作る
 """
 
 import hashlib
@@ -188,11 +189,17 @@ def status():
     say("動いています：%s（pid %s）" % (URL, info.get("pid")) if info else "止まっています。")
 
 
+def shortcuts():
+    sys.path.insert(0, STUDIO)
+    import shortcuts as sc
+    sc.main()
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "start"
-    actions = {"start": start, "stop": stop, "update": update, "status": status}
+    actions = {"start": start, "stop": stop, "update": update, "status": status, "shortcuts": shortcuts}
     if cmd not in actions:
-        raise SystemExit("使い方：launcher.py start | stop | update | status")
+        raise SystemExit("使い方：launcher.py start | stop | update | status | shortcuts")
     if sys.version_info < (3, 9):
         raise SystemExit("Python 3.9 以上が必要です（いま %d.%d）。" % sys.version_info[:2])
     actions[cmd]()

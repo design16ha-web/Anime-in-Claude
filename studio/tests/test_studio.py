@@ -135,5 +135,37 @@ class ServerTest(WorkDir):
         self.assertEqual(j["error"]["file"], "shots.yaml")
 
 
+class ShortcutTest(unittest.TestCase):
+    def test_icons_exist(self):
+        for name in ("open", "update", "stop"):
+            for ext in (".png", ".ico", ".icns"):
+                self.assertTrue(os.path.isfile(os.path.join(STUDIO, "icons", name + ext)), name + ext)
+
+    def test_mac_apps(self):
+        import plistlib
+        import shortcuts
+        tmp = tempfile.mkdtemp()
+        try:
+            made = shortcuts.make_mac(tmp)
+            self.assertEqual(len(made), 3)
+            for app in made:
+                info = plistlib.load(open(os.path.join(app, "Contents", "Info.plist"), "rb"))
+                self.assertEqual(info["CFBundleExecutable"], "run")
+                run = os.path.join(app, "Contents", "MacOS", "run")
+                self.assertTrue(os.access(run, os.X_OK))
+                self.assertTrue(os.path.isfile(os.path.join(app, "Contents", "Resources", "icon.icns")))
+                self.assertIn("studio/launcher.py", open(run, encoding="utf-8").read())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_windows_script(self):
+        import shortcuts
+        ps = shortcuts.windows_script()
+        self.assertEqual(ps.count(".lnk'"), 3)
+        self.assertEqual(ps.count("$l.Save()"), 3)
+        for bat in ("ダッシュボードを開く.bat", "アプリを更新.bat", "ダッシュボードを止める.bat"):
+            self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(STUDIO), "Windows用", bat)), bat)
+
+
 if __name__ == "__main__":
     unittest.main()
