@@ -16,11 +16,11 @@ STUDIO = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(STUDIO)
 ICONS = os.path.join(STUDIO, "icons")
 
-# (表示名, launcher.py の動作, アイコン, Windows用の .bat, 説明)
+# (表示名, launcher.py の動作, アイコン（3つとも同じ絵）, Windows用の .bat, 説明)
 ITEMS = [
-    ("制作スタジオを開く", "start", "open", "ダッシュボードを開く.bat", "ダッシュボードを開きます"),
-    ("制作スタジオを更新", "update", "update", "アプリを更新.bat", "最新版にして開き直します"),
-    ("制作スタジオを止める", "stop", "stop", "ダッシュボードを止める.bat", "ダッシュボードを止めます"),
+    ("制作スタジオを開く", "start", "studio", "ダッシュボードを開く.bat", "ダッシュボードを開きます"),
+    ("制作スタジオを更新", "update", "studio", "アプリを更新.bat", "最新版にして開き直します"),
+    ("制作スタジオを止める", "stop", "studio", "ダッシュボードを止める.bat", "ダッシュボードを止めます"),
 ]
 
 

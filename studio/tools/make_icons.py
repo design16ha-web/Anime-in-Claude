@@ -1,11 +1,10 @@
-"""ショートカット用のアイコン（開く・更新・止める）を描く。
+"""ショートカット用のアイコンを描く（開く・更新・止める、すべて同じ絵）。
 
   python studio/tools/make_icons.py
 
 studio/icons/ に PNG（1024px）・ICO（Windows）・ICNS（Mac）を書き出す。Pillow が必要。
 """
 
-import math
 import os
 
 from PIL import Image, ImageDraw
@@ -15,9 +14,7 @@ S = 1024          # 仕上がりの大きさ
 K = 4             # なめらかにするため、4倍で描いて縮める
 ICONS = {
     # 名前: (上の色, 下の色)
-    "open": ((79, 140, 255), (43, 86, 196)),
-    "update": ((62, 207, 142), (28, 140, 96)),
-    "stop": ((255, 122, 112), (200, 64, 58)),
+    "studio": ((79, 140, 255), (43, 86, 196)),
 }
 
 
@@ -50,34 +47,9 @@ def draw_open(d, n):
     d.polygon(pts, fill=(255, 255, 255, 255))
 
 
-def draw_update(d, n):
-    c = n / 2
-    r = n * 0.19
-    w = int(n * 0.065)
-    box = [c - r, c - r, c + r, c + r]
-    # 2本の矢印で輪をつくる
-    for start in (200, 20):
-        d.arc(box, start=start, end=start + 125, fill=(255, 255, 255, 255), width=w)
-        a = math.radians(start + 125)
-        end = (c + r * math.cos(a), c + r * math.sin(a))      # 弧の終わり
-        fwd = (-math.sin(a), math.cos(a))                      # 進む向き（弧に沿う）
-        out = (math.cos(a), math.sin(a))                       # 外向き
-        L, h = n * 0.095, n * 0.068
-        p1 = (end[0] + fwd[0] * L, end[1] + fwd[1] * L)
-        p2 = (end[0] + out[0] * h, end[1] + out[1] * h)
-        p3 = (end[0] - out[0] * h, end[1] - out[1] * h)
-        d.polygon([p1, p2, p3], fill=(255, 255, 255, 255))
-
-
-def draw_stop(d, n):
-    c = n / 2
-    r = n * 0.155
-    d.rounded_rectangle([c - r, c - r, c + r, c + r], radius=int(n * 0.035), fill=(255, 255, 255, 255))
-
-
 def main():
     os.makedirs(OUT, exist_ok=True)
-    draw = {"open": draw_open, "update": draw_update, "stop": draw_stop}
+    draw = {"studio": draw_open}
     for name, (top, bottom) in ICONS.items():
         img, d, n = base(top, bottom)
         draw[name](d, n)

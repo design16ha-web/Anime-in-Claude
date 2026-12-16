@@ -137,9 +137,10 @@ class ServerTest(WorkDir):
 
 class ShortcutTest(unittest.TestCase):
     def test_icons_exist(self):
-        for name in ("open", "update", "stop"):
-            for ext in (".png", ".ico", ".icns"):
-                self.assertTrue(os.path.isfile(os.path.join(STUDIO, "icons", name + ext)), name + ext)
+        import shortcuts
+        self.assertEqual({it[2] for it in shortcuts.ITEMS}, {"studio"})  # 3つとも同じ絵
+        for ext in (".png", ".ico", ".icns"):
+            self.assertTrue(os.path.isfile(os.path.join(STUDIO, "icons", "studio" + ext)), ext)
 
     def test_mac_apps(self):
         import plistlib
