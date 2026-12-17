@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to run. (stop)
+rem Double-click to run. (stop - spare. Normally use the gear menu at the top right of the app screen.)
 setlocal
 cd /d "%~dp0.."
 set "PY="

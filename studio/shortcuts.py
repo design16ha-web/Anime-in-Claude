@@ -1,4 +1,7 @@
-"""デスクトップに、アイコンつきのショートカット（開く・更新・止める）を作る。
+"""デスクトップに、アイコンつきの「制作スタジオを開く」を1つ作る。
+
+更新と停止は、アプリ画面の右上（⚙）からする。前に作った「更新」「止める」のアイコンが
+デスクトップに残っていたら、ここで片づける。
 
   Windows：デスクトップに .lnk を作る（中身は Windows用/ の .bat を呼ぶだけ）
   Mac    ：デスクトップに小さなアプリ（.app）を作る（ターミナルの窓は出ない）
@@ -16,12 +19,12 @@ STUDIO = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(STUDIO)
 ICONS = os.path.join(STUDIO, "icons")
 
-# (表示名, launcher.py の動作, アイコン（3つとも同じ絵）, Windows用の .bat, 説明)
+# (表示名, launcher.py の動作, アイコン, Windows用の .bat, 説明)
 ITEMS = [
-    ("制作スタジオを開く", "start", "studio", "ダッシュボードを開く.bat", "ダッシュボードを開きます"),
-    ("制作スタジオを更新", "update", "studio", "アプリを更新.bat", "最新版にして開き直します"),
-    ("制作スタジオを止める", "stop", "studio", "ダッシュボードを止める.bat", "ダッシュボードを止めます"),
+    ("制作スタジオを開く", "start", "studio", "ダッシュボードを開く.bat", "制作スタジオを開きます（更新・停止は画面の右上から）"),
 ]
+# 前の版で作っていたアイコン。見つけたら消す。
+OLD_NAMES = ["制作スタジオを更新", "制作スタジオを止める"]
 
 
 def _ps_quote(s):
@@ -43,6 +46,11 @@ def windows_script():
             "$l.IconLocation = %s" % _ps_quote(os.path.join(ICONS, icon + ".ico") + ",0"),
             "$l.Description = %s" % _ps_quote(desc),
             "$l.Save()",
+        ]
+    for name in OLD_NAMES:
+        lines += [
+            "$old = Join-Path $desk %s" % _ps_quote(name + ".lnk"),
+            "if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }",
         ]
     lines.append("Write-Output $desk")
     return "\r\n".join(lines) + "\r\n"
@@ -67,6 +75,7 @@ def _sh_quote(s):
 def mac_run_script(action, name):
     """.app の中で動くスクリプト。結果は通知やダイアログで知らせる。"""
     note = {"start": "起動しています…（はじめては1〜2分）", "update": "最新版にしています…", "stop": "止めています…"}[action]
+    # 起動したら「更新・停止は画面の右上から」を知らせる（launcher.py の最後の行）
     return """#!/bin/bash
 # %(name)s（制作スタジオ）。studio/shortcuts.py が作りました。
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/Current/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -127,6 +136,10 @@ def make_mac(dest):
             }, f)
         os.utime(app, None)  # Finder にアイコンを読み直させる
         made.append(app)
+    for name in OLD_NAMES:
+        old = os.path.join(dest, name + ".app")
+        if os.path.isdir(old):
+            shutil.rmtree(old)
     return made
 
 
@@ -138,11 +151,12 @@ def main(target=None, dest=None):
     target = target or ("windows" if os.name == "nt" else "mac" if sys.platform == "darwin" else "")
     if target == "windows":
         where = make_windows(os.path.join(STUDIO, ".run"))
-        print("デスクトップにアイコンを3つ作りました：%s" % where)
+        print("デスクトップに「制作スタジオを開く」を作りました：%s" % where)
     elif target == "mac":
         made = make_mac(dest or desktop_dir())
-        print("デスクトップにアイコンを3つ作りました：%s" % os.path.dirname(made[0]))
+        print("デスクトップに「制作スタジオを開く」を作りました：%s" % os.path.dirname(made[0]))
         print("Dock に入れたいときは、アイコンを Dock へドラッグしてください。")
     else:
         raise SystemExit("ショートカット作りは Windows と Mac だけです。")
+    print("前の「更新」「止める」のアイコンがあれば片づけました。更新・停止は、アプリ画面の右上（⚙）からできます。")
     print("フォルダを動かしたときは、もう一度これを押すと作り直します。")
