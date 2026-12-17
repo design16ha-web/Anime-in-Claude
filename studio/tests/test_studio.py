@@ -79,7 +79,7 @@ class LedgerTest(WorkDir):
         self.assertTrue(any("C02" in w for w in d["warnings"]))
 
 
-class ServerTest(WorkDir):
+class ServerBase(WorkDir):
     def setUp(self):
         super().setUp()
         self.srv = app.Server(("127.0.0.1", 0), self.tmp)
@@ -100,6 +100,8 @@ class ServerTest(WorkDir):
         with urllib.request.urlopen(req, timeout=3) as r:
             return r.status, r.read()
 
+
+class ServerTest(ServerBase):
     def test_ping_and_project(self):
         s, b = self.get("/api/ping")
         self.assertEqual(json.loads(b)["app"], "anime-studio")
@@ -127,6 +129,11 @@ class ServerTest(WorkDir):
             self.get("/api/ping", host="evil.example:80")
         self.assertEqual(cm.exception.code, 403)
 
+    def test_other_port_refused(self):  # ポート番号まで合わないと断る
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            self.get("/api/ping", host="127.0.0.1:1")
+        self.assertEqual(cm.exception.code, 403)
+
     def test_broken_ledger_is_reported(self):
         self.edit("    what: ハナが走ってくる", "    what: [ハナが走ってくる")
         s, b = self.get("/api/project?work=" + urllib.request.quote(NAME))
@@ -135,10 +142,70 @@ class ServerTest(WorkDir):
         self.assertEqual(j["error"]["file"], "shots.yaml")
 
 
+class ManageTest(ServerBase):
+    """アプリ管理（/__anime-studio/）と、その安全対策。"""
+
+    def post(self, path, origin=True, token=True, host=None):
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), data=b"", method="POST")
+        if origin:
+            req.add_header("Origin", origin if isinstance(origin, str) else "http://127.0.0.1:%d" % self.port)
+        if token:
+            req.add_header("X-Anime-Studio-Token", token if isinstance(token, str) else app.TOKEN)
+        if host:
+            req.add_header("Host", host)
+        try:
+            with urllib.request.urlopen(req, timeout=3) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    def test_ping_and_info(self):
+        j = json.loads(self.get("/__anime-studio/ping")[1])
+        self.assertEqual((j["app"], j["version"], j["pid"]), ("anime-studio", app.VERSION, os.getpid()))
+        s, b = self.get("/__anime-studio/info")
+        j = json.loads(b)
+        self.assertEqual(j["token"], app.TOKEN)
+        for k in ("version", "commit", "date", "can_update"):
+            self.assertIn(k, j)
+
+    def test_info_has_no_cors(self):  # 合言葉をほかのサイトに読ませない
+        req = urllib.request.Request("http://127.0.0.1:%d/__anime-studio/info" % self.port, headers={"Origin": "https://evil.example"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            self.assertIsNone(r.headers.get("Access-Control-Allow-Origin"))
+
+    def test_update_status(self):
+        j = json.loads(self.get("/__anime-studio/update-status")[1])
+        self.assertIn(j["state"], ("idle", "running", "done", "failed"))
+
+    def test_post_needs_origin_and_token(self):
+        self.assertEqual(self.post("/__anime-studio/stop", token=False), 403)
+        self.assertEqual(self.post("/__anime-studio/stop", token="wrong"), 403)
+        self.assertEqual(self.post("/__anime-studio/stop", origin=False), 403)
+        self.assertEqual(self.post("/__anime-studio/stop", origin="https://evil.example"), 403)
+        self.assertEqual(self.post("/__anime-studio/stop", origin="http://127.0.0.1:1"), 403)
+        self.assertEqual(self.post("/__anime-studio/stop", host="evil.example:%d" % self.port), 403)
+        self.assertEqual(self.post("/__anime-studio/update", token=False), 403)
+        self.assertEqual(self.post("/api/shutdown", token=False), 404)  # 合言葉なしで止められた古い窓口はもうない
+        self.assertEqual(json.loads(self.get("/api/ping")[1])["app"], "anime-studio")  # まだ動いている
+
+    def test_stop(self):
+        self.assertEqual(self.post("/__anime-studio/stop", origin="http://localhost:%d" % self.port), 200)
+        self.th.join(5)
+        self.assertFalse(self.th.is_alive())
+
+
+class GitMessageTest(unittest.TestCase):
+    def test_explain(self):
+        from server import manage
+        self.assertIn("インターネット", manage.explain("fatal: unable to access 'https://x/': Could not resolve host: x"))
+        self.assertIn("枝分かれ", manage.explain("fatal: Not possible to fast-forward, aborting."))
+        self.assertIn("書き換えた", manage.explain("error: Your local changes to the following files would be overwritten by merge"))
+
+
 class ShortcutTest(unittest.TestCase):
     def test_icons_exist(self):
         import shortcuts
-        self.assertEqual({it[2] for it in shortcuts.ITEMS}, {"studio"})  # 3つとも同じ絵
+        self.assertEqual([it[1] for it in shortcuts.ITEMS], ["start"])  # アイコンは「開く」1つだけ
         for ext in (".png", ".ico", ".icns"):
             self.assertTrue(os.path.isfile(os.path.join(STUDIO, "icons", "studio" + ext)), ext)
 
@@ -147,8 +214,11 @@ class ShortcutTest(unittest.TestCase):
         import shortcuts
         tmp = tempfile.mkdtemp()
         try:
+            for old in shortcuts.OLD_NAMES:  # 前の版の「更新」「止める」は片づける
+                os.makedirs(os.path.join(tmp, old + ".app", "Contents"))
             made = shortcuts.make_mac(tmp)
-            self.assertEqual(len(made), 3)
+            self.assertEqual(len(made), 1)
+            self.assertEqual(sorted(os.listdir(tmp)), ["制作スタジオを開く.app"])
             for app in made:
                 info = plistlib.load(open(os.path.join(app, "Contents", "Info.plist"), "rb"))
                 self.assertEqual(info["CFBundleExecutable"], "run")
@@ -162,8 +232,11 @@ class ShortcutTest(unittest.TestCase):
     def test_windows_script(self):
         import shortcuts
         ps = shortcuts.windows_script()
-        self.assertEqual(ps.count(".lnk'"), 3)
-        self.assertEqual(ps.count("$l.Save()"), 3)
+        self.assertEqual(ps.count("$l.Save()"), 1)
+        self.assertIn("'制作スタジオを開く.lnk'", ps)
+        for old in ("制作スタジオを更新", "制作スタジオを止める"):
+            self.assertIn("'%s.lnk'" % old, ps)
+        self.assertEqual(ps.count("Remove-Item"), 2)
         for bat in ("ダッシュボードを開く.bat", "アプリを更新.bat", "ダッシュボードを止める.bat"):
             self.assertTrue(os.path.isfile(os.path.join(os.path.dirname(STUDIO), "Windows用", bat)), bat)
 

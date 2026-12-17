@@ -1,6 +1,7 @@
 // 制作スタジオの画面。台帳（project.yaml・shots.yaml）を読んで表示する（開発の段取り STEP 1）。
 // ビルドなし：Preact + htm をそのまま読み込む。ファイルを保存すると画面は自動で更新される。
 import { html, render, useState, useEffect, useCallback } from './vendor/preact-htm.js';
+import { AppMenu } from './appmenu.js';
 
 const BASE_W = 1920;
 const BASE_H = 1000;
@@ -71,7 +72,7 @@ function App() {
       if (j.ok) { setData(j.data); setError(null); setLoadedAt(j.loaded_at); }
       else setError(j.error);
     } catch (e) {
-      setError({ text: 'サーバーにつながりません。「ダッシュボードを開く」をもう一度押してください。' });
+      setError({ text: 'サーバーにつながりません。デスクトップの「制作スタジオを開く」をもう一度押してください。' });
     }
   }, []);
 
@@ -92,12 +93,12 @@ function App() {
     const es = new EventSource('/api/events?work=' + encodeURIComponent(work));
     es.addEventListener('hello', (e) => {
       const b = JSON.parse(e.data).boot;
-      if (boot && b !== boot) location.reload(); // サーバーが新しくなった（更新のあと）
+      if (boot && b !== boot && !window.__studioBusy) location.reload(); // サーバーが新しくなった（更新のあと）
       boot = b;
       setLive(true);
       load(work);
     });
-    es.addEventListener('web', () => location.reload());
+    es.addEventListener('web', () => { if (!window.__studioBusy) location.reload(); }); // 更新中はアプリ管理メニューが読み直す
     es.addEventListener('ledger', () => load(work));
     es.onerror = () => setLive(false);
     return () => es.close();
@@ -109,7 +110,8 @@ function App() {
 
   const style = `width:${fit.w}px;height:${fit.h}px;zoom:${fit.z}`;
   if (!data) {
-    return html`<div class="root" style=${style}><p class="boot">${error ? error.text : '読み込み中…'}</p></div>`;
+    return html`<div class="root" style=${style}>
+      <header class="top"><p class="boot" style="flex:1 1 auto">${error ? error.text : '読み込み中…'}</p><${AppMenu} /></header></div>`;
   }
   const P = data.project;
   const now = P.stages.find((s) => s.status === 'now') || P.stages[0];
@@ -140,6 +142,7 @@ function App() {
         <span><i class=${live ? '' : 'off'}></i>${live ? '台帳を見張っています' : 'サーバーにつながっていません'}</span>
         <span>読み込み ${loadedAt}</span>
       </div>
+      <${AppMenu} />
     </header>
 
     <div class="nowbar">

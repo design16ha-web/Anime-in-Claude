@@ -1,19 +1,22 @@
 """ダッシュボードを開く・止める・更新する。
 
-ダブルクリック用のファイル（Windows用/・Mac用/）から呼ばれる。Python の標準機能だけで動く。
+ダブルクリック用のファイル（Windows用/・Mac用/）とデスクトップのアイコンから呼ばれる。Python の標準機能だけで動く。
+ふだんの更新・停止は、アプリ画面の右上（⚙）からできる。ここの update / stop は、画面が開けないときの予備。
 
-  python studio/launcher.py start    サーバーを起動してブラウザで開く（起動済みなら開くだけ）
-  python studio/launcher.py stop     サーバーを止める
-  python studio/launcher.py update   止める → 最新版を取得 → 必要な部品を入れ直す → 開く
-  python studio/launcher.py status   動いているかを表示
-  python studio/launcher.py shortcuts  デスクトップにアイコンつきのショートカットを作る
+  python studio/launcher.py start      サーバーを起動してブラウザで開く（起動済みなら開くだけ）
+  python studio/launcher.py stop       サーバーを止める
+  python studio/launcher.py update     最新版にする（新しい版が動くと確かめてから入れ替える。失敗したら今の版のまま）
+  python studio/launcher.py status     動いているかを表示
+  python studio/launcher.py shortcuts  デスクトップに「開く」アイコンを作る
 """
 
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -21,19 +24,32 @@ import urllib.request
 import webbrowser
 
 STUDIO = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, STUDIO)
+from server import manage  # noqa: E402  （標準機能だけ。PyYAML は使わない）
+
 REPO = os.path.dirname(STUDIO)
 VENV = os.path.join(STUDIO, ".venv")
 RUN = os.path.join(STUDIO, ".run")
-WORKS = os.path.join(STUDIO, "works")
+WORKS = os.environ.get("ANIME_STUDIO_WORKS") or os.path.join(STUDIO, "works")
 SAMPLE = os.path.join(STUDIO, "sample")
 REQ = os.path.join(STUDIO, "requirements.txt")
 PORT = int(os.environ.get("ANIME_STUDIO_PORT", "8770"))
 URL = "http://127.0.0.1:%d/" % PORT
 WIN = os.name == "nt"
+HINT = "更新・停止は、アプリ画面の右上（⚙）からできます。"
+
+
+def set_port(port):
+    global PORT, URL
+    PORT = int(port)
+    URL = "http://127.0.0.1:%d/" % PORT
 
 
 def say(msg):
-    print(msg, flush=True)
+    try:
+        print(msg, flush=True)
+    except (AttributeError, OSError, ValueError):  # 窓のない起動では表示先がないことがある
+        pass
 
 
 def venv_python(windowless=False):
@@ -51,8 +67,23 @@ def ping(timeout=0.6):
         return None
 
 
+def manage_info(timeout=2):
+    """管理用の情報（合言葉つき）。古い版のサーバーなら None。"""
+    try:
+        with urllib.request.urlopen(URL + "__anime-studio/info", timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def manage_post(name, token, timeout=3):
+    req = urllib.request.Request(URL + "__anime-studio/" + name, data=b"", method="POST",
+                                 headers={"Origin": URL.rstrip("/"), "X-Anime-Studio-Token": token})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
 def port_busy():
-    import socket
     s = socket.socket()
     s.settimeout(0.5)
     try:
@@ -100,6 +131,7 @@ def ensure_works():
 def start(open_browser=True):
     if ping():
         say("ダッシュボードはもう動いています。ブラウザで開きます。")
+        say(HINT)
         if open_browser:
             webbrowser.open(URL)
         return
@@ -128,6 +160,7 @@ def start(open_browser=True):
     else:
         raise SystemExit("サーバーの起動に時間がかかっています。少し待ってから、もう一度押してください。")
     say("ダッシュボードを開きました：%s" % URL)
+    say(HINT)
     if open_browser:
         webbrowser.open(URL)
 
@@ -138,8 +171,11 @@ def stop():
         say("ダッシュボードは動いていません。")
         return False
     try:
-        req = urllib.request.Request(URL + "api/shutdown", data=b"", method="POST")
-        urllib.request.urlopen(req, timeout=2).read()
+        m = manage_info()
+        if m:
+            manage_post("stop", m["token"])
+        else:  # 0.1.0 までの版
+            urllib.request.urlopen(urllib.request.Request(URL + "api/shutdown", data=b"", method="POST"), timeout=2).read()
     except Exception:
         pass
     for _ in range(40):
@@ -165,23 +201,121 @@ def stop():
     return True
 
 
-def update():
-    stop()
-    if os.path.isdir(os.path.join(REPO, ".git")):
-        if shutil.which("git") is None:
-            say("Git が見つからないので、最新版の取得はとばします（Git を入れると取得できます）。")
+# ---- 更新：新しい版が動くと確かめてから、同じポートで入れ替える。失敗したら今の版のまま。
+
+def free_port():
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def trial_start():
+    """新しい版を、空いている別のポートで試しに起動してみる（いま動いている版はそのまま）。"""
+    port = free_port()
+    log = open(manage.LOG_FILE, "a", encoding="utf-8")
+    cmd = [venv_python(), os.path.join(STUDIO, "server", "app.py"), "--port", str(port), "--works", WORKS]
+    kw = {"creationflags": manage.NO_WINDOW} if WIN else {}
+    proc = subprocess.Popen(cmd, cwd=STUDIO, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                            env=dict(os.environ, PYTHONIOENCODING="utf-8"), **kw)
+    ok = False
+    try:
+        for _ in range(80):
+            if proc.poll() is not None:
+                break
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:%d/__anime-studio/ping" % port, timeout=0.5) as r:
+                    ok = json.loads(r.read().decode("utf-8")).get("app") == "anime-studio"
+                    break
+            except Exception:
+                time.sleep(0.25)
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        log.close()
+    return ok
+
+
+def code_version():
+    """ファイルに書かれている版（app.py の VERSION）。"""
+    try:
+        with open(os.path.join(STUDIO, "server", "app.py"), encoding="utf-8") as f:
+            m = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M)
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
+def update(from_app=False):
+    def step(text):
+        say(text)
+        manage.write_status("running", text)
+
+    was_running = bool(ping())
+    if not from_app:
+        manage.write_status("running", "更新を始めています…", **{"from": manage.repo_info()["commit"]})
+    before = None
+    swapped = False
+    try:
+        if not manage.can_update():
+            raise manage.GitError("Git で取ってきたフォルダではないので、自動では更新できません。")
+        before = manage.head()
+        step("最新版を取得しています…")
+        manage.git("pull", "--ff-only", timeout=180)
+        after = manage.head()
+        if after == before:
+            manage.write_status("done", "すでに最新です", changed=False, to=after[:7], version=code_version())
+            say("すでに最新です。")
+            if not from_app:
+                start()
+            return
+        changed = manage.git("diff", "--name-only", before, after, timeout=20).splitlines()
+        if "studio/requirements.txt" in changed:
+            step("必要な部品を入れ直しています…")
         else:
-            say("最新版を取得しています…")
-            r = subprocess.run(["git", "-C", REPO, "pull", "--ff-only"], capture_output=True, text=True)
-            out = (r.stdout + r.stderr).strip()
-            if r.returncode == 0:
-                say("すでに最新です。" if "Already up to date" in out or "すでに最新" in out else "最新版にしました。")
-            else:
-                say("最新版を取得できませんでした。いまの版のまま開きます。\n" + out[-800:])
-    else:
-        say("Git で取得したフォルダではないので、最新版の取得はとばします。")
-    ensure_env()
-    start()
+            step("必要な部品を確かめています…")
+        try:
+            ensure_env()  # requirements.txt が変わったときだけ入れ直す（ビルドはなし）
+        except SystemExit:
+            if not (WIN and ping()):
+                raise
+            # Windows では、動いているサーバーが使っている部品は上書きできない。いったん止めて入れ直す
+            say("部品を入れ直すため、いったん止めます…")
+            stop()
+            ensure_env()
+        step("新しい版を試しに起動しています…")
+        if not trial_start():
+            raise RuntimeError("新しい版がうまく起動できませんでした。くわしくは studio/.run/update.log を見てください。")
+        step("新しい版に入れ替えています…")
+        if ping():
+            stop()
+        swapped = True
+        start(open_browser=not from_app and not was_running)
+        manage.write_status("done", "最新版に更新しました", changed=True, to=after[:7], version=code_version())
+        say("最新版に更新しました（v%s）。" % code_version())
+    except (SystemExit, Exception) as e:  # どこで失敗しても、今までの版で動き続けるように
+        msg = e.message if isinstance(e, manage.GitError) else str(e)
+        if isinstance(e, manage.GitError) and e.detail:
+            say(e.detail)
+        if before:  # 取ってきた版を戻して、今までの版に
+            try:
+                if manage.head() != before:
+                    manage.git("reset", "--keep", before, timeout=30)
+                    say("今までの版に戻しました。")
+            except manage.GitError as e2:
+                say("今までの版に戻せませんでした：" + (e2.detail or e2.message))
+        manage.write_status("failed", "更新できませんでした", error=msg)
+        if (was_running or swapped or from_app) and not ping():
+            try:
+                start(open_browser=False)
+            except SystemExit as e3:
+                say(str(e3))
+        raise SystemExit(msg + "\n今までの版はそのまま使えます。")
 
 
 def status():
@@ -195,9 +329,13 @@ def shortcuts():
     sc.main()
 
 
-def main():
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "start"
-    actions = {"start": start, "stop": stop, "update": update, "status": status, "shortcuts": shortcuts}
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    cmd = argv[0] if argv else "start"
+    from_app = "--from-app" in argv
+    if "--port" in argv:
+        set_port(argv[argv.index("--port") + 1])
+    actions = {"start": start, "stop": stop, "update": lambda: update(from_app), "status": status, "shortcuts": shortcuts}
     if cmd not in actions:
         raise SystemExit("使い方：launcher.py start | stop | update | status | shortcuts")
     if sys.version_info < (3, 9):

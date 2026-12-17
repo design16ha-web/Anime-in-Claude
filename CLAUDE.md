@@ -17,4 +17,5 @@ Claude と無料・手持ちのツールでアニメ・ゲーム・Webサイト�
 
 - サーバーは Python（標準ライブラリ＋PyYAML）。画面は `studio/web/`（Preact＋htm、ビルドなし）
 - 確かめ：`python -m unittest discover -s studio/tests`
+- 版は `studio/server/app.py` の `VERSION`。更新・停止は画面右上の「⚙」メニュー（`studio/web/appmenu.js` と `/__anime-studio/`）。デスクトップのアイコンは「開く」1つだけ
 - 画面の文言は日本語。ユーザー向けの説明はやさしい言葉で

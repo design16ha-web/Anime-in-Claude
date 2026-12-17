@@ -1,5 +1,5 @@
 @echo off
-rem Double-click to run. (update)
+rem Double-click to run. (update - spare. Normally use the gear menu at the top right of the app screen.)
 setlocal
 cd /d "%~dp0.."
 set "PY="
@@ -10,9 +10,5 @@ if not defined PY (
   pause
   exit /b 1
 )
-%PY% studio\launcher.py update
-if errorlevel 1 (
-  pause
-  exit /b 1
-)
-timeout /t 3 >nul
+rem git pull may rewrite this file while it runs, so everything below is ONE line that ends with exit.
+%PY% studio\launcher.py update && (timeout /t 5 >nul) || pause & exit /b

@@ -2,14 +2,30 @@
 
 自分のPCの中だけで動く（127.0.0.1）。画面（web/）と作品フォルダ（works/）を配り、
 台帳が変わったら画面に知らせる。いまは読むだけ（開発の段取り STEP 1）。
+
+アプリの管理（画面右上の ⚙ メニューが使う）：/__anime-studio/
+  GET  ping          … 動いているか（pid と版）
+  GET  info          … 版・コミット・日付・自動更新できるか・合言葉（token）
+  GET  check-update  … 新しい版があるか（git fetch して比べる）
+  GET  update-status … 更新のようす（running / done / failed といまの段階）
+  POST update        … 更新を始める（別のプロセスで。終わると同じポートで新しい版に入れ替わる）
+  POST stop          … サーバーを止める
+
+安全のため：
+  - 127.0.0.1 だけで待ち受ける
+  - Host が localhost:ポート / 127.0.0.1:ポート 以外なら断る（DNS リバインディング対策）
+  - POST は「自分の画面から（Origin）」かつ「起動ごとの合言葉（X-Anime-Studio-Token）」がそろったときだけ
+  - 合言葉は info でだけ渡す。info には CORS の許可を付けないので、ほかのサイトからは読めない
 """
 
 import argparse
+import hmac
 import json
 import mimetypes
 import os
 import sys
 import threading
+import subprocess
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,10 +33,13 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from server import ledger  # noqa: E402
+from server import ledger, manage  # noqa: E402
 
 APP = "anime-studio"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
+MANAGE = "/__anime-studio/"
+TOKEN_HEADER = "X-Anime-Studio-Token"
+TOKEN = uuid.uuid4().hex  # 起動ごとに変わる合言葉
 STUDIO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEB = os.path.join(STUDIO, "web")
 BOOT_ID = uuid.uuid4().hex[:12]
@@ -67,9 +86,17 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- 共通
     def _host_ok(self):
-        # ほかのサイトから自分のPCのサーバーを操作されないよう、宛先は自分だけに限る
-        host = (self.headers.get("Host") or "").split(":")[0]
-        return host in ("127.0.0.1", "localhost")
+        # ほかのサイトから自分のPCのサーバーを操作されないよう、宛先は自分だけに限る（ポート番号まで）
+        port = self.server.server_address[1]
+        return (self.headers.get("Host") or "") in ("127.0.0.1:%d" % port, "localhost:%d" % port)
+
+    def _post_ok(self):
+        # 操作は「この画面から」かつ「合言葉が合う」ときだけ
+        port = self.server.server_address[1]
+        origin = self.headers.get("Origin") or ""
+        token = self.headers.get(TOKEN_HEADER) or ""
+        return origin in ("http://127.0.0.1:%d" % port, "http://localhost:%d" % port) \
+            and hmac.compare_digest(token.encode("utf-8"), TOKEN.encode("utf-8"))
 
     def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
         if isinstance(body, (dict, list)):
@@ -110,6 +137,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/ping":
             return self._send(200, {"app": APP, "version": VERSION, "boot": BOOT_ID, "pid": os.getpid()})
+        if path.startswith(MANAGE):
+            return self._manage_get(path[len(MANAGE):])
         if path == "/api/works":
             return self._send(200, {"works": ledger.list_works(works)})
         if path == "/api/project":
@@ -131,6 +160,46 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             return self._file(os.path.join(WEB, "index.html"))
         return self._file(safe_join(WEB, path))
+
+    # ---- アプリの管理
+    def _manage_get(self, name):
+        if name == "ping":
+            return self._send(200, {"app": APP, "version": VERSION, "boot": BOOT_ID, "pid": os.getpid()})
+        if name == "info":  # CORS の許可は付けない（合言葉をほかのサイトに読ませない）
+            info = manage.repo_info()
+            return self._send(200, {"app": APP, "version": VERSION, "commit": info["commit"], "date": info["date"],
+                                    "can_update": manage.can_update(), "token": TOKEN, "pid": os.getpid(), "boot": BOOT_ID})
+        if name == "check-update":
+            try:
+                return self._send(200, dict(ok=True, **manage.check_update()))
+            except manage.GitError as e:
+                sys.stderr.write("check-update: %s\n" % (e.detail or e.message))
+                return self._send(502, {"ok": False, "error": e.message})
+        if name == "update-status":
+            return self._send(200, manage.read_status())
+        return self._send(404, {"error": "見つかりません"})
+
+    def _manage_post(self, name):
+        if not self._post_ok():
+            return self._send(403, {"error": "この操作は、制作スタジオの画面からだけできます"})
+        if name == "update":
+            if not manage.can_update():
+                return self._send(400, {"error": "Git で取ってきたフォルダではないので、自動では更新できません。"})
+            st = manage.read_status()
+            if st.get("state") == "running" and time.time() - (st.get("started_at") or 0) < 15 * 60:
+                return self._send(409, {"error": "いま更新しています。終わるまでお待ちください。"})
+            manage.write_status("running", "更新を始めています…", **{"from": manage.repo_info()["commit"]})
+            try:
+                spawn_updater(self.server.server_address[1], self.server.works)
+            except OSError as e:
+                manage.write_status("failed", "更新を始められませんでした", error=str(e))
+                return self._send(500, {"error": "更新を始められませんでした：%s" % e})
+            return self._send(202, {"ok": True})
+        if name == "stop":
+            self._send(200, {"ok": True})
+            threading.Timer(0.2, stop_server, args=(self.server,)).start()
+            return None
+        return self._send(404, {"error": "見つかりません"})
 
     def _events(self, name):
         """台帳や画面のファイルが変わったら知らせる（Server-Sent Events）。"""
@@ -173,13 +242,39 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok():
             return self._send(403, {"error": "このPCの中からだけ使えます"})
-        path = urlparse(self.path).path
-        if path == "/api/shutdown":
-            self._send(200, {"ok": True})
-            self.server.stopping = True
-            threading.Thread(target=self.server.shutdown, daemon=True).start()
-            return
+        path = unquote(urlparse(self.path).path)
+        length = int(self.headers.get("Content-Length") or 0)
+        if length:
+            self.rfile.read(min(length, 65536))
+        if path.startswith(MANAGE):
+            return self._manage_post(path[len(MANAGE):])
         self._send(404, {"error": "見つかりません"})
+
+
+def stop_server(server):
+    server.stopping = True
+    server.shutdown()
+
+
+def spawn_updater(port, works):
+    """更新は別のプロセス（launcher.py update --from-app）で。サーバーが入れ替わっても動き続ける。"""
+    os.makedirs(manage.RUN, exist_ok=True)
+    py = sys.executable
+    if manage.WIN and os.path.basename(py).lower() == "pythonw.exe":
+        py = os.path.join(os.path.dirname(py), "python.exe")  # 窓は NO_WINDOW で隠す
+    cmd = [py, os.path.join(STUDIO, "launcher.py"), "update", "--from-app", "--port", str(port)]
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1",
+               ANIME_STUDIO_PORT=str(port), ANIME_STUDIO_WORKS=works)
+    log = open(manage.LOG_FILE, "a", encoding="utf-8")
+    log.write("\n==== %s 画面から更新 ====\n" % time.strftime("%Y-%m-%d %H:%M:%S"))
+    log.flush()
+    kw = {"cwd": STUDIO, "stdin": subprocess.DEVNULL, "stdout": log, "stderr": log, "env": env}
+    if manage.WIN:
+        kw["creationflags"] = 0x00000200 | manage.NO_WINDOW  # NEW_PROCESS_GROUP / NO_WINDOW
+    else:
+        kw["start_new_session"] = True
+    subprocess.Popen(cmd, **kw)
+    log.close()
 
 
 class Server(ThreadingHTTPServer):
